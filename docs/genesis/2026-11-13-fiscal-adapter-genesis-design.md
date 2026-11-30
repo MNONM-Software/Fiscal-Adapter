@@ -1,8 +1,7 @@
 # Fiscal Adapter — documento de génesis
 
 > Fecha: 2026-11-13 · Estado: aprobado el 2026-11-13
-> Origen: brainstorm del 12-13/11/2026 sobre la épica AR-2500 (Integración con ARCA), más la review de esa épica.
-> Las reglas generales de todo proyecto nuevo están en [`PROJECT_GENESIS.md`](./PROJECT_GENESIS.md) y valen acá sin repetirlas.
+> Origen: brainstorm del 12-13/11/2026 sobre la integración con ARCA de Artisano, más la review de esa integración.
 
 Convención: **[U]** marca una decisión del usuario. **[C]** marca una decisión de Claude durante el brainstorm,
 revisable. Lo que no tiene marca es descripción o contexto.
@@ -20,18 +19,17 @@ devuelve un resultado simple. **No guarda nada ni conoce el modelo de quien la u
 
 ### Por qué ahora
 
-La épica AR-2500 construyó la integración con ARCA **adentro del monolito de Artisano** (`app/Services/Arca/`,
-PR #524). Cuando Artisano se aplique en Paraguay, el organismo es SIFEN, no ARCA, y ese código no sirve: está
+La integración con ARCA se construyó primero **adentro del monolito de Artisano**. Cuando Artisano se aplique en Paraguay, el organismo es SIFEN, no ARCA, y ese código no sirve: está
 atado a ARCA y a los modelos de Artisano. **[U]**
 
-Antes se intentó resolverlo con un microservicio central (Artisano Fiscal, ex Themis). Se descartó por
-sobredimensionado. **[U]** Esta librería reemplaza a los dos: **PR #524 no se mergea** y su código ARCA se muda acá. **[U]**
+Antes se intentó resolverlo con un microservicio central. Se descartó por sobredimensionado. **[U]** Esta librería
+reemplaza a los dos: la integración original no se mergea y su código ARCA se muda acá. **[U]**
 
 ### Qué queda en otro lado
 
 | Qué | Dónde |
 | --- | --- |
-| Remito R con CAI | AR-2846 (BE) / AR-2847 (FE). El CAI se pide a mano en la web de ARCA; no hay webservice, así que no pasa por esta librería |
+| Remito R con CAI | En Artisano. El CAI se pide a mano en la web de ARCA; no hay webservice, así que no pasa por esta librería |
 | Conectar Artisano a la librería: tabla de cartas de porte, emitir desde la orden de carga, cola, reintentos, credenciales por empresa, log de llamadas con retención de 10 años, pantallas | Ticket aparte de Artisano **[U]** |
 
 ---
@@ -62,14 +60,14 @@ sobredimensionado. **[U]** Esta librería reemplaza a los dos: **PR #524 no se m
   `composer.json`. **[U]**
 - **PHP 8.3**, el de Artisano. **[C]** Requiere `ext-openssl`. **Prohibido requerir `ext-soap`**: los contenedores
   de Artisano no la tienen y sumarla es cambiar la infraestructura de cada instancia. El sobre SOAP se arma a mano,
-  como en #524. **[C, heredado de la review]**
+  como en la integración original. **[C, heredado de la review]**
 - **Paquete Laravel**, como Hermes: requiere `illuminate/*` ^13 (support, http, cache, events, contracts), porque
   es lo que usan el resto de los proyectos. **[U]** Se aprovecha lo de Laravel en vez de reinventarlo: cliente
   `Http` (y `Http::fake()` en tests), `Cache::lock` para la renovación del ticket, `config()`, Carbon y
   `Carbon::setTestNow()` para el reloj, eventos. El costo aceptado: cuando Artisano suba de versión de Laravel, la
   librería tiene que acompañar. Service provider, fachada `Fiscal` y `Fiscal::fake()` por auto-discovery.
 - La distinción "no llegó" / "pudo haber llegado" (§6.3) sale del mensaje de cURL que trae la
-  `ConnectionException` del cliente `Http`, como en #524.
+  `ConnectionException` del cliente `Http`, como en la integración original.
 - Tests con **Pest** sobre **Orchestra Testbench**, formato con **Pint**, análisis estático con **PHPStan**. El
   nivel queda a criterio del builder. **[C]**
 - Versionado semántico con tags `vX.Y.Z`. Mientras la API se asienta, `0.x`. **[C]**
@@ -121,7 +119,7 @@ en un adaptador. **[C]**
 - **`CallContext`** — `Credential`, identificador fiscal representado (string normalizado), `Environment`.
 - **`Credential`** — certificado y clave privada (con passphrase opcional), construible desde archivos o desde
   PEM en memoria. Nunca se serializa, nunca aparece en un mensaje de excepción ni en el log. Expone una huella del
-  certificado para usarla como clave del ticket. **[C]** La review de AR-2500 fija que la clave privada no entra a
+  certificado para usarla como clave del ticket. **[C]** La review de la integración original fija que la clave privada no entra a
   la base de quien la usa; la librería no la guarda en ningún lado.
 - **`Environment`** — `Homologation` | `Production`. Las URLs de cada ambiente vienen dentro de la librería, con
   posibilidad de pisarlas por configuración. **[C]**
@@ -181,7 +179,7 @@ más chico.
 
 ### 6.1 Alcance: sólo carta de porte **[U]**
 
-Carta de Porte Automotor de granos por WSCPE, el mismo primer corte que #524: origen productor (campo o
+Carta de Porte Automotor de granos por WSCPE, el mismo primer corte que la integración original: origen productor (campo o
 silobolsa en campo), sin intervinientes, sin semilla.
 
 | Operación | Método WSCPE | En la librería |
@@ -192,7 +190,7 @@ silobolsa en campo), sin intervinientes, sin semilla.
 | Último número de orden | `consultarUltNroOrden` (sucursal, tipo) | método del adaptador |
 | Catálogos | provincias, localidades por provincia, tipos de grano | métodos del adaptador |
 
-El catálogo de plantas (`consultarPlantas`) **no entra en v1**: #524 no lo implementa y no hay respuestas grabadas. **[C]**
+El catálogo de plantas (`consultarPlantas`) **no entra en v1**: la integración original no lo implementa y no hay respuestas grabadas. **[C]**
 
 `Authorized` de una carta de porte trae: CTG, estado, emisión, vencimiento, PDF (base64, puede faltar: 550),
 CUIT del chofer, patentes y peso bruto. La anulación es `Authorized` cuando ARCA devuelve estado anulado.
@@ -223,7 +221,7 @@ CUIT del chofer, patentes y peso bruto. La anulación es `Authorized` cuando ARC
 
 ### 6.3 Transporte SOAP
 
-- SOAP 1.1 armado a mano sobre el cliente `Http` de Laravel, timeout configurable (30 s en #524).
+- SOAP 1.1 armado a mano sobre el cliente `Http` de Laravel, timeout configurable (30 s en la integración original).
 - WSCPE: el elemento raíz va en el namespace del servicio (`https://serviciosjava.afip.gob.ar/wscpe/`) y sus hijos
   sin namespace; el orden de los hijos es el del esquema.
 - Clasificación del resultado del transporte:
@@ -238,7 +236,7 @@ CUIT del chofer, patentes y peso bruto. La anulación es `Authorized` cuando ARC
   | Respuesta sin `<respuesta>` | `Unknown` |
   | Código de error WSCPE `500` (error interno de ARCA) | `Unknown` |
 
-  Las filas de Fault `Server` y de HTTP no 2xx coinciden con #524 (verificado por el revisor del documento). **[C]**
+  Las filas de Fault `Server` y de HTTP no 2xx coinciden con la integración original (verificado por el revisor del documento). **[C]**
 - **Secretos tapados** antes de que el pedido o la respuesta salgan de la librería (`CallRecord`, excepciones): el
   contenido de `token`, `sign` e `in0` (el CMS), con o sin prefijo, en cualquier mayúscula, y también la forma
   escapada (`&lt;token&gt;`) con que WSAA devuelve el ticket. Con test que lo fije. **[C, heredado]**
@@ -256,13 +254,13 @@ CUIT del chofer, patentes y peso bruto. La anulación es `Authorized` cuando ARC
   peso bruto con el `ArcaWaybill` mandado: coincide → `Authorized`; no coincide → `Rejected` con código
   `order_number_taken`; la respuesta no trae alguno de los tres → `Unknown` con `identity_unverifiable` (la forma de
   la respuesta autorizada nunca se vio en vivo); no hay ninguna → `Unavailable` (no quedó en ARCA: reenviar **el
-  mismo documento** es seguro, como en #524). Si la consulta misma vuelve rechazada, es `Unknown` con `reconcile_failed`:
+  mismo documento** es seguro, como en la integración original). Si la consulta misma vuelve rechazada, es `Unknown` con `reconcile_failed`:
   nunca un `Rejected` que lleve a pedir otro número. Si la consulta no llegó (conexión, falla del servidor, WSAA),
   vuelve `Unavailable`: reenviar el mismo documento es seguro, porque si ya estaba ARCA responde 2241 y se reconcilia
   de nuevo. Con CTG, la consulta es
   por CTG. En la anulación: estado anulado → `Authorized`; sigue activa → `Unavailable` (se reenvía `anularCPE`,
-  como en #524). **[C, heredado: bug real hallado en la
-  revisión de #524]**
+  como en la integración original). **[C, heredado: bug real hallado en la
+  revisión de la integración original]**
 - **Fumigación.** `mercaderiaFumigada` tiene el sentido invertido en ARCA (`true` = no fumigada). El documento
   expone `declaredNotFumigated` y la librería lo manda tal cual, con un test que fija el sentido. **[C, heredado]**
 - **Anulación fuera de plazo (2121)** → `Rejected`.
@@ -283,10 +281,9 @@ camino autorizado se cubre con respuestas grabadas. **[C, medido 09-13/10/2026]*
 ## 7. Pruebas
 
 - **Unitarias y de contrato** con respuestas XML grabadas: autorizada, rechazada, 550 sin PDF, 2241, 961, 2121,
-  Fault `Client`, Fault `Server`, sin `<respuesta>`, código 500, respuesta de WSAA con ticket escapado. Las de #524
-  sirven de base (`tests/Feature/Arca/**` y `tests/Support/ArcaWsaaResponses.php`, `ArcaTestCertificate.php` en la
-  rama `AR-2500-be-integracion-arca`).
-- **Certificado de prueba autofirmado generado en el test**, como `ArcaTestCertificate` de #524. Nunca uno real.
+  Fault `Client`, Fault `Server`, sin `<respuesta>`, código 500, respuesta de WSAA con ticket escapado. Las de la integración original
+  sirven de base (respuestas de WSAA grabadas y certificado de prueba).
+- **Certificado de prueba autofirmado generado en el test**, como `ArcaTestCertificate` de la integración original. Nunca uno real.
 - **Contra homologación: opcionales**, activadas por variables de entorno (ruta del certificado y la clave, CUIT
   representada). **Nunca corren en CI** ni contra producción. **[U: sólo homologación, nunca producción]**
 - CI en GitHub Actions: Pest, Pint en modo test, PHPStan, sobre PHP 8.3 y 8.4.
@@ -295,10 +292,9 @@ camino autorizado se cubre con respuestas grabadas. **[C, medido 09-13/10/2026]*
 
 ## 8. Seguridad (repo público)
 
-- **Nada personal ni de clientes en el repo.** La rama de #524 tiene la CUIT personal del desarrollador y alias de
-  certificados de homologación en `docs/runbooks/arca-certificados.md` y en un spec de LPG. Esos documentos **no se
-  copian**; si hace falta su contenido, se reescribe sin datos personales. Los tests de #524 están limpios
-  (verificado el 13/11/2026), pero se revisan al portarlos.
+- **Nada personal ni de clientes en el repo.** La documentación operativa de la integración original (certificados
+  de homologación, runbooks) **no se copia**; si hace falta su contenido, se reescribe sin datos personales. Los
+  tests que se portan se revisan al portarlos.
 - CUITs de ejemplo en tests y docs: inventados con dígito verificador válido, o los de prueba que publica ARCA.
 - Certificados, claves y tickets: nunca en el repo, nunca en logs, nunca en mensajes de excepción. `.gitignore` con
   `*.key`, `*.pem`, `*.crt`, `*.p12` y `.env*` desde el primer commit.
@@ -310,9 +306,9 @@ camino autorizado se cubre con respuestas grabadas. **[C, medido 09-13/10/2026]*
 ### Objetivos
 
 - Artisano puede emitir, anular y consultar cartas de porte con ARCA usando sólo la librería, con lo mismo que hacía
-  #524.
+  la integración original.
 - Sumar SIFEN (u otro organismo) es escribir un adaptador nuevo sin tocar el núcleo ni lo ya hecho para ARCA.
-- Lo aprendido en #524 y en homologación no se pierde: está en código y tests.
+- Lo aprendido en la integración original y en homologación no se pierde: está en código y tests.
 
 ### No-objetivos (v1)
 
@@ -335,10 +331,10 @@ camino autorizado se cubre con respuestas grabadas. **[C, medido 09-13/10/2026]*
 
 ## 10. Código de origen
 
-La rama `AR-2500-be-integracion-arca` del repo de Artisano Back (en `origin`) queda como referencia. Lo que se muda,
+La integración original en Artisano queda como referencia. Lo que se muda,
 adaptado para no depender de los modelos de Artisano ni de Eloquent:
 
-| En #524 | En la librería |
+| En la integración original | En la librería |
 | --- | --- |
 | `app/Services/Arca/WsaaClient.php`, `AccessTicket.php`, `AccessTicketProvider.php` | WSAA + ticket, con `TicketStore` en vez de Eloquent (`Cache::lock` se mantiene) |
 | `app/Services/Arca/SoapTransport.php` | Transporte, con `CallObserver` en vez de `ArcaCallLog::create` |
@@ -359,4 +355,4 @@ comandos, los catálogos persistidos, `Waybill`, `RemitoCai`. Son de Artisano.
 - Los nombres finales de clases y métodos, dentro de §4.2.
 - La forma de los documentos ARCA (constructor con argumentos nombrados, builder, etc.).
 - El nivel de PHPStan y la estructura de carpetas.
-- Si el `README` va en español o en inglés (el código va en inglés, por `PROJECT_GENESIS.md`).
+- Si el `README` va en español o en inglés (el código va en inglés).
