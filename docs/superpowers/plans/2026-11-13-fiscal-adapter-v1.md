@@ -4,16 +4,16 @@
 
 **Goal:** Librería PHP `mnonm/fiscal-adapter` con un núcleo independiente del país y un adaptador ARCA que emite, anula, consulta y reconcilia cartas de porte (WSCPE), más catálogos y último número de orden.
 
-**Architecture:** Paquete Laravel, como Hermes. Núcleo (`Mnonm\FiscalAdapter`) con `FiscalAuthority`, `Outcome`, `Credential`, `CallContext`, `CallObserver`, `FiscalManager`, sin palabras de ningún país. Adaptador ARCA (`Mnonm\FiscalAdapter\Arca`) con transporte SOAP armado a mano sobre el cliente `Http` de Laravel, WSAA con ticket en un `TicketStore` provisto por quien la usa (renovación bajo `Cache::lock`), y WSCPE. Service provider + fachada `Fiscal` + `Fiscal::fake()`. Se porta de la rama `origin/AR-2500-be-integracion-arca` del repo Artisano Back (`/home/pato/Develop/Artisano/Back/web`), quitando Eloquent y los modelos de Artisano.
+**Architecture:** Paquete Laravel, como Hermes. Núcleo (`Mnonm\FiscalAdapter`) con `FiscalAuthority`, `Outcome`, `Credential`, `CallContext`, `CallObserver`, `FiscalManager`, sin palabras de ningún país. Adaptador ARCA (`Mnonm\FiscalAdapter\Arca`) con transporte SOAP armado a mano sobre el cliente `Http` de Laravel, WSAA con ticket en un `TicketStore` provisto por quien la usa (renovación bajo `Cache::lock`), y WSCPE. Service provider + fachada `Fiscal` + `Fiscal::fake()`. Se porta de la integración original con ARCA en Artisano, quitando Eloquent y los modelos de Artisano.
 
 **Tech Stack:** PHP 8.3, ext-openssl, ext-simplexml, `illuminate/*` ^13 (support, http, cache, events, contracts), Carbon, Pest 4 sobre Orchestra Testbench 11, Pint, PHPStan 2.
 
-**Spec:** `docs/genesis/2026-11-13-fiscal-adapter-genesis-design.md` (y `docs/genesis/PROJECT_GENESIS.md`).
+**Spec:** `docs/genesis/2026-11-13-fiscal-adapter-genesis-design.md`.
 
 ## Global Constraints
 
-- Repo local `/home/pato/Develop/Fiscal-Adapter`. **No crear el repo en GitHub ni pushear**: eso lo autoriza el usuario aparte.
-- Commits sólo a nombre del usuario: **sin `Co-Authored-By`, sin "Generated with Claude Code"** (PROJECT_GENESIS §4).
+- Repo local nuevo. **No crear el repo en GitHub ni pushear**: eso lo autoriza el usuario aparte.
+- Commits sólo a nombre del usuario: **sin `Co-Authored-By`, sin "Generated with Claude Code"**.
 - Código, identificadores, nombres de tests y mensajes de commit en **inglés**. Mensajes de error que ve una persona, en español (como Hermes).
 - `"php": "^8.3"`. Requiere `ext-openssl` y `ext-simplexml`. **Prohibido `ext-soap`**.
 - `illuminate/support`, `illuminate/http`, `illuminate/cache`, `illuminate/events`, `illuminate/contracts` `^13.0` en `require` (decisión del usuario: paquete Laravel como el resto de los proyectos). Usar lo de Laravel: `Http` (+ `Http::fake()`), `Cache::lock`, `config()`, Carbon / `Carbon::setTestNow()`, eventos.
@@ -22,7 +22,7 @@
 - Nada del núcleo (`src/` fuera de `src/Arca/`) nombra CUIT, CTG, ticket, WSAA ni SOAP.
 - Ningún secreto (clave privada, passphrase, token, sign, CMS `in0`) en `CallRecord`, mensajes de excepción, `var_dump`/`print_r` o el repo.
 - Fechas con ARCA: sin offset, en `America/Argentina/Buenos_Aires`.
-- Repo público: CUITs de ejemplo inventados con dígito verificador válido. Los de este plan: `30712345671` (empresa), `20123456786` (chofer), `30798765430` (transportista), `30500000003` (destino), `20301234563` (otro chofer). **No copiar** `docs/runbooks/` ni specs de la rama de #524.
+- Repo público: CUITs de ejemplo inventados con dígito verificador válido. Los de este plan: `30712345671` (empresa), `20123456786` (chofer), `30798765430` (transportista), `30500000003` (destino), `20301234563` (otro chofer). **No copiar** `docs/runbooks/` ni specs de la rama de la integración original.
 - **No hay `php` en el host.** Todo comando PHP corre con la imagen de Task 1:
   `docker run --rm -u "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer -v "$PWD":/app -w /app fiscal-adapter-test <comando>`
   (abajo, `$RUN <comando>`).
@@ -74,7 +74,7 @@ tests/
 **Interfaces:**
 - Produces: namespace `Mnonm\FiscalAdapter\` → `src/`, `Mnonm\FiscalAdapter\Tests\` → `tests/`; imagen `fiscal-adapter-test`; `composer test` = pest + pint --test + phpstan; `tests/TestCase.php` extiende `Orchestra\Testbench\TestCase` y `tests/Pest.php` hace `uses(TestCase::class)->in('Unit', 'Feature', 'Homologation')`.
 
-- [ ] **Step 1: `git init -b develop`** en `/home/pato/Develop/Fiscal-Adapter` (ya existe `docs/`).
+- [ ] **Step 1: `git init -b develop`** en la raíz del repo (ya existe `docs/`).
 - [ ] **Step 2: `Dockerfile.test`**: `FROM php:8.3-cli-bookworm`, instala `git unzip`, `COPY --from=composer:2 /usr/bin/composer /usr/bin/composer`. Comentario de cabecera con el comando `$RUN` de Global Constraints (como el de Hermes). `docker build -f Dockerfile.test -t fiscal-adapter-test .` → termina OK.
 - [ ] **Step 3: `composer.json`**: name `mnonm/fiscal-adapter`, type `library`, license `proprietary`; require `php ^8.3`, `ext-openssl`, `ext-simplexml`, `illuminate/support ^13.0`, `illuminate/http ^13.0`, `illuminate/cache ^13.0`, `illuminate/events ^13.0`, `illuminate/contracts ^13.0`; require-dev `pestphp/pest ^4.0`, `orchestra/testbench ^11.2`, `laravel/pint ^1.32`, `phpstan/phpstan ^2.2`; `extra.laravel.providers` = `Mnonm\FiscalAdapter\FiscalAdapterServiceProvider`, `extra.laravel.aliases.Fiscal` = `Mnonm\FiscalAdapter\Facades\Fiscal`; script `test`. `$RUN composer install` → OK.
 - [ ] **Step 4: Config de herramientas**: `phpunit.xml` con testsuites `Unit` (`tests/Unit`), `Feature` (`tests/Feature`), `Homologation` (`tests/Homologation`) y `<groups><exclude><group>homologation</group></exclude></groups>`; `pint.json` preset laravel; `phpstan.neon` level 7 sobre `src`; `.gitignore` con `/vendor`, `.env*`, `*.key`, `*.pem`, `*.crt`, `*.p12`, `/credentials`, `.phpunit.cache`.
@@ -148,7 +148,7 @@ it('never exposes the key when dumped or serialized', function () {
 
 **Interfaces:**
 - Consumes: `InvalidDocument` (Task 2).
-- Produces: `final readonly class Cuit { public string $value; static from(string $value): self /* lanza InvalidDocument */; static tryFrom(?string $value): ?self; __toString(): string }`. Regla portada de `app/Support/Cuit.php` (#524): 11 dígitos tras quitar no-dígitos, prefijos `20 23 24 25 26 27 30 33 34`, pesos `5 4 3 2 7 6 5 4 3 2`, DV `11→0`, `10→9`.
+- Produces: `final readonly class Cuit { public string $value; static from(string $value): self /* lanza InvalidDocument */; static tryFrom(?string $value): ?self; __toString(): string }`. Regla portada de `app/Support/Cuit.php` (la integración original): 11 dígitos tras quitar no-dígitos, prefijos `20 23 24 25 26 27 30 33 34`, pesos `5 4 3 2 7 6 5 4 3 2`, DV `11→0`, `10→9`.
 
 - [ ] **Step 1: Test**
 
@@ -178,7 +178,7 @@ it('rejects wrong length and null', fn () => expect(Cuit::tryFrom('3071234567'))
   - `final readonly class SoapCall { __construct(public string $service, public string $method, public string $url, public string $soapAction, public string $envelope, public Environment $environment, public ?string $representedTaxId = null) }`
   - `final readonly class SoapResult { public ?string $body; public ?Outcome $failure; static ok(string $body): self; static failed(Outcome $failure): self; succeeded(): bool }`
   - `final class SoapTransport { __construct(CallObserver $observer, int $timeoutSeconds = 30); call(SoapCall $call): SoapResult }` — `Http::timeout()->withHeaders(['SOAPAction' => …])->withBody($envelope, 'text/xml; charset=utf-8')->post($url)`; la clasificación lee el mensaje de `Illuminate\Http\Client\ConnectionException`.
-  - `final class Redactor { static redact(string $xml): string }` — regex portadas tal cual de `SoapTransport::redact()` de #524 (`token|sign|in0`, con o sin prefijo, cualquier mayúscula, y la forma escapada `&lt;token&gt;`/`&lt;sign&gt;`).
+  - `final class Redactor { static redact(string $xml): string }` — regex portadas tal cual de `SoapTransport::redact()` de la integración original (`token|sign|in0`, con o sin prefijo, cualquier mayúscula, y la forma escapada `&lt;token&gt;`/`&lt;sign&gt;`).
   - `final class ArcaEndpoints { __construct(array $overrides = []) /* array<'homologation'|'production', array<string,string>> */; url(string $service, Environment $environment): string /* lanza MissingEndpoint */ }`. Defaults:
     - homologation: `wsaa` `https://wsaahomo.afip.gov.ar/ws/services/LoginCms`, `wscpe` `https://cpea-ws-qaext.afip.gob.ar/wscpe/services/soap`
     - production: `wsaa` `https://wsaa.afip.gov.ar/ws/services/LoginCms`, `wscpe` `https://cpea-ws.afip.gob.ar/wscpe/services/soap`
@@ -196,8 +196,8 @@ it('rejects wrong length and null', fn () => expect(Cuit::tryFrom('3071234567'))
 
   Además: `it('sends SOAPAction and text/xml')` con `Http::assertSent()` (header `SOAPAction`, `Content-Type: text/xml; charset=utf-8`).
 - [ ] **Step 2: Tests del observer**: `it('records every call, redacted')` — envelope con `<token>TOK</token><sign>SIG</sign>` y respuesta con `&lt;token&gt;T2&lt;/token&gt;` → el `CallRecord` recibido tiene `request`/`response` sin `TOK`, `SIG`, `T2`, con `[REDACTED]`; `httpStatus`, `durationMs >= 0`, `service`, `method`, `environment`, `representedTaxId` llenos; en fallos `error` lleno y `response` null si no hubo cuerpo. `it('failure messages carry no secrets')` — ningún `Reason::message` contiene `TOK`/`SIG`.
-- [ ] **Step 3: Tests de `Redactor`** (portar los casos de `tests/Feature/Arca/SoapTransportTest.php` de #524 que prueban `redact`) y de `ArcaEndpoints` (defaults, override, `MissingEndpoint` para servicio sin URL con el nombre del servicio y el ambiente en el mensaje).
-- [ ] **Step 4: Run** → FAIL. **Step 5: Implement** (portar `SoapTransport` de #524 casi tal cual, con `$observer->record()` en vez de `ArcaCallLog::create`: `faultString`, `isClientFault`, `isCutAfterSending` con `/cURL error (18|28|52|55|56|92)\b/`). **Step 6: Run** → PASS.
+- [ ] **Step 3: Tests de `Redactor`** (portar los casos de `tests/Feature/Arca/SoapTransportTest.php` de la integración original que prueban `redact`) y de `ArcaEndpoints` (defaults, override, `MissingEndpoint` para servicio sin URL con el nombre del servicio y el ambiente en el mensaje).
+- [ ] **Step 4: Run** → FAIL. **Step 5: Implement** (portar `SoapTransport` de la integración original casi tal cual, con `$observer->record()` en vez de `ArcaCallLog::create`: `faultString`, `isClientFault`, `isCutAfterSending` con `/cURL error (18|28|52|55|56|92)\b/`). **Step 6: Run** → PASS.
 - [ ] **Step 7: Commit** `feat(arca): add SOAP transport with redaction and outcome classification`
 
 ---
@@ -222,7 +222,7 @@ it('rejects wrong length and null', fn () => expect(Cuit::tryFrom('3071234567'))
   - `it('posts loginCms to the environment URL')`: el request va a la URL de homologación con el CMS dentro de `<wsaa:in0>` y el observer lo registra con `in0` tapado.
   - `it('returns the transport failure as outcome')`: Fault `soap:Client` → `Outcome` rechazado `soap_client_fault`.
   - `it('missing loginCmsReturn is unknown')` → `Outcome::unknown`, código `malformed_response`.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** portando `WsaaClient` de #524 (envelope `loginCms` con namespace `http://wsaa.view.sua.dvadac.desein.afip.gov`, SOAPAction `""`; `openssl_pkcs7_sign(..., PKCS7_BINARY)` con archivos temporales que se borran en `finally`; clave por PEM + passphrase en vez de `file://`). **Step 4: Run** → PASS.
+- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** portando `WsaaClient` de la integración original (envelope `loginCms` con namespace `http://wsaa.view.sua.dvadac.desein.afip.gov`, SOAPAction `""`; `openssl_pkcs7_sign(..., PKCS7_BINARY)` con archivos temporales que se borran en `finally`; clave por PEM + passphrase en vez de `file://`). **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(arca): add WSAA client`
 
 ---
@@ -250,7 +250,7 @@ it('rejects wrong length and null', fn () => expect(Cuit::tryFrom('3071234567'))
   - `it('lock timeout is unavailable')`: tomar antes el lock con `Cache::lock(...)->get()` y `lockSeconds` = 1 → `Outcome::unavailable`, código `lock_timeout`.
   - `it('keys tickets by certificate, service and environment')`: dos credenciales distintas o dos ambientes → dos logins.
   - `it('forgets a ticket')`: `forget()` y el próximo `for()` hace login.
-- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** portando `AccessTicketProvider` de #524 (Eloquent → `TicketStore`; `Cache::lock` se mantiene). PHPDoc de clase: no llamar dentro de una transacción REPEATABLE READ de quien la usa. **Step 4: Run** → PASS.
+- [ ] **Step 2: Run** → FAIL. **Step 3: Implement** portando `AccessTicketProvider` de la integración original (Eloquent → `TicketStore`; `Cache::lock` se mantiene). PHPDoc de clase: no llamar dentro de una transacción REPEATABLE READ de quien la usa. **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(arca): add durable access ticket provider`
 
 ---
@@ -271,7 +271,7 @@ it('rejects wrong length and null', fn () => expect(Cuit::tryFrom('3071234567'))
   - `final readonly class ArcaWaybillQuery implements Query { static byCtg(string $ctg): self; static byOrderNumber(int $branch, int $orderNumber, int $cpeType = ArcaWaybill::AUTOMOTOR): self; envelope(AccessTicket, Cuit): string }`
   - `Fixtures::waybill(array $overrides = []): ArcaWaybill` con los valores del test de abajo.
 
-- [ ] **Step 1: Test del sobre de emisión** (valores del test de #524 con CUITs válidos):
+- [ ] **Step 1: Test del sobre de emisión** (valores del test de la integración original con CUITs válidos):
 
 ```php
 it('builds the authorize envelope in schema order', function () {
@@ -319,7 +319,7 @@ it('builds the authorize envelope in schema order', function () {
   - `final class ArcaAuthority implements FiscalAuthority { __construct(AccessTicketProvider $tickets, SoapTransport $transport, ArcaEndpoints $endpoints); name(): string /* 'arca' */ }` + los métodos de `FiscalAuthority`.
   - `final class WaybillResult { static fromResponse(string $xml): array{respuesta: ?\SimpleXMLElement, errors: list<Reason>} /* no lanza: sin <respuesta> → respuesta null y errors vacío; quien llama lo convierte en unknown malformed_response */; static data(\SimpleXMLElement $respuesta): array{ctg: ?string, state: ?string, issued_at: ?\Carbon\CarbonImmutable, expires_at: ?\Carbon\CarbonImmutable, pdf: ?string, driver_cuit: ?string, plates: ?list<string>, gross_kg: ?int} }` (fechas leídas en hora AR).
   - Flujo común: `CallContext::representedTaxId` → `Cuit::from()`; ticket por `tickets->for($context, 'wscpe')` (si devuelve `Outcome`, se devuelve tal cual); `transport->call(new SoapCall('wscpe', $method, $url, WscpeXml::soapAction($method), $envelope, $env, $cuit))`; si `failure`, se devuelve.
-  - `WscpeResponses::response(string $element, string $respuesta): string` (portado de `cpeResponse`), constantes `HEADER` (cabecera de #524 con CTG `101234567890`, estado `AC`) e `IDENTITY` (datosCarga/transporte con chofer `20123456786`, patente `AB123CD`, bruto `45000`).
+  - `WscpeResponses::response(string $element, string $respuesta): string` (portado de `cpeResponse`), constantes `HEADER` (cabecera de la integración original con CTG `101234567890`, estado `AC`) e `IDENTITY` (datosCarga/transporte con chofer `20123456786`, patente `AB123CD`, bruto `45000`).
 
 - [ ] **Step 1: Tests de interpretación** (ticket ya en `InMemoryTicketStore`, `Http::fake()` con la respuesta de WSCPE):
 

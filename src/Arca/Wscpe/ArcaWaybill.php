@@ -17,7 +17,7 @@ final readonly class ArcaWaybill implements Issuable
 
     public const MAX_GROSS_KG = 88000;
 
-    /** Límites de WSCPE (los mismos que valida #524). */
+    /** Límites de WSCPE (los mismos que validaba la integración original). */
     public const MAX_BRANCH = 99999;
 
     public const MAX_ORDER_NUMBER = 99999999;
